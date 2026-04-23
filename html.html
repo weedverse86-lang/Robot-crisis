@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crisis Simulator: Animated Warning</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        :root {
+            --glitch-red: #ff1c5a;
+            --glitch-cyan: #0ff;
+            --bg-deep: #050505;
+        }
+
+        body, html {
+            background-color: var(--bg-deep);
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0; height: 100vh; overflow: hidden;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        /* --- ROBOT --- */
+        #bot {
+            position: absolute; bottom: 15%; left: -150px;
+            width: 100px; height: 140px; z-index: 300;
+            transition: left 0.6s linear;
+        }
+        .head { width: 40px; height: 35px; background: var(--glitch-cyan); border-radius: 6px; margin: 0 auto; display: flex; justify-content: center; align-items: center; box-shadow: 0 0 20px var(--glitch-cyan); position: relative; z-index: 10; }
+        #eyes { color: #000; font-weight: bold; font-size: 1.2rem; }
+        .body-box { width: 50px; height: 50px; background: #333; border: 2px solid #fff; margin: -2px auto 0; border-radius: 5px; position: relative; z-index: 5; }
+        .limbs { position: absolute; width: 100%; height: 100%; top: 0; left: 0; }
+        .leg { position: absolute; bottom: 25px; width: 10px; height: 40px; background: #fff; border-radius: 5px; transform-origin: top center; }
+        .leg-l { left: 32px; } .leg-r { right: 32px; }
+        .hand { position: absolute; top: 40px; width: 8px; height: 35px; background: #aaa; border-radius: 4px; border: 1px solid #fff; transform-origin: top center; transition: transform 0.2s ease; }
+        .hand-l { left: 15px; } .hand-r { right: 15px; }
+
+        /* --- ANIMATIONS --- */
+        .hop-anim { animation: hop-phys 0.6s ease-out; }
+        @keyframes hop-phys { 0%, 100% { bottom: 15%; transform: scaleY(1); } 50% { bottom: 30%; transform: scaleY(1.1); } }
+        .hop-anim .leg-l { animation: leg-swing 0.6s infinite alternate; }
+        .hop-anim .leg-r { animation: leg-swing 0.6s infinite alternate-reverse; }
+        @keyframes leg-swing { from { transform: rotate(-25deg); } to { transform: rotate(25deg); } }
+        .smash-anim { animation: smash-phys 0.6s ease-in-out forwards; }
+        @keyframes smash-phys { 0% { bottom: 15%; } 50% { bottom: 65%; } 100% { bottom: 15%; transform: scaleY(0.6); } }
+
+        /* --- CARD --- */
+        #card-wrapper { perspective: 1200px; display: none; opacity: 0; transition: opacity 0.5s; }
+        #card { width: 380px; min-height: 320px; background: #111; border: 4px solid var(--glitch-cyan); padding: 30px; border-radius: 20px; text-align: center; transform-style: preserve-3d; }
+        .spinning { animation: super-spin 5s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+        @keyframes super-spin { 0% { transform: rotateX(0deg); } 100% { transform: rotateX(4320deg); box-shadow: 0 0 60px var(--glitch-cyan); } }
+
+        #reboot-btn { background: none; border: 6px solid var(--glitch-red); color: var(--glitch-red); width: 150px; height: 150px; border-radius: 50%; font-weight: bold; display: none; cursor: pointer; font-size: 1.2rem; }
+        .pressed { background: var(--glitch-red) !important; color: #fff !important; }
+
+        /* --- ADVANCED WARNING ANIMATIONS --- */
+        #warning-overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(255, 0, 0, 0.2); 
+            display: none; z-index: 1000; flex-direction: column; align-items: center; justify-content: center;
+            animation: bg-alarm 0.2s infinite;
+        }
+
+        @keyframes bg-alarm {
+            0% { background: rgba(255, 0, 0, 0.2); }
+            50% { background: rgba(0, 0, 0, 0.9); }
+            100% { background: rgba(255, 0, 0, 0.2); }
+        }
+
+        .warning-box {
+            background: #fff; color: #000; padding: 40px; 
+            border: 12px solid var(--glitch-red); text-align: center;
+            max-width: 80%;
+            box-shadow: 0 0 100px var(--glitch-red);
+            animation: box-shake 0.15s infinite;
+            position: relative;
+        }
+
+        @keyframes box-shake {
+            0% { transform: translate(0,0) rotate(0deg); }
+            25% { transform: translate(5px, -5px) rotate(1deg); }
+            50% { transform: translate(-5px, 5px) rotate(-1deg); }
+            75% { transform: translate(5px, 5px) rotate(1deg); }
+            100% { transform: translate(0,0) rotate(0deg); }
+        }
+
+        .glitch-text {
+            color: var(--glitch-red);
+            font-size: 3rem;
+            text-transform: uppercase;
+            font-weight: 900;
+            animation: text-flicker 0.1s infinite;
+        }
+
+        @keyframes text-flicker {
+            0% { opacity: 1; text-shadow: 2px 2px var(--glitch-cyan); }
+            50% { opacity: 0.8; text-shadow: -2px -2px #fff; }
+            100% { opacity: 1; text-shadow: 2px -2px var(--glitch-cyan); }
+        }
+
+        .twist-desc {
+            font-size: 1.5rem;
+            margin: 20px 0;
+            background: #000;
+            color: #fff;
+            padding: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <button id="start-btn" style="padding: 20px 40px; background: var(--glitch-cyan); color: black; border: none; font-weight: bold; cursor: pointer; z-index: 500;" onclick="startTheShow()">DEPLOY ROBOT 🤖</button>
+
+    <div id="bot">
+        <div class="limbs">
+            <div class="hand hand-l"></div><div class="hand hand-r"></div>
+            <div class="leg leg-l"></div><div class="leg leg-r"></div>
+        </div>
+        <div class="head"><div id="eyes">oo</div></div>
+        <div class="body-box"></div>
+    </div>
+
+    <button id="reboot-btn">REBOOT</button>
+
+    <div id="card-wrapper">
+        <div id="card">
+            <h2 id="title" style="color: var(--glitch-cyan);"></h2>
+            <p id="situation" style="font-size: 1rem; color: #eee; font-style: italic;"></p>
+            <p id="tasks" style="font-weight: bold; margin-top: 20px; color: #fff;"></p>
+        </div>
+    </div>
+
+    <div id="warning-overlay">
+        <div class="warning-box">
+            <h1 class="glitch-text">SYSTEM TWIST</h1>
+            <p id="twist-text" class="twist-desc"></p>
+            <button onclick="location.reload()" style="padding:15px 30px; cursor:pointer; background: #000; color: #fff; border: 2px solid var(--glitch-red); font-weight: bold;">RESTART SYSTEM</button>
+        </div>
+    </div>
+
+    <audio id="snd-jump" loop><source src="walk.mp3" type="audio/mpeg"></audio>
+    <audio id="snd-click"><source src="click.mp3" type="audio/mpeg"></audio>
+    <audio id="snd-drumroll"><source src="drumroll.mp3" type="audio/mpeg"></audio>
+    <audio id="snd-warn"><source src="warning.mp3" type="audio/mpeg"></audio>
+
+    <script>
+        const scenarios = [
+            { t: "Cyber Attack Crisis", s: "Company system hacked. Data leak in 15m. Media is noticing.", m: "TASKS: Decide immediate action, communicate, protect reputation.", w: "YOUR CLOUD BACKUP JUST FAILED!" },
+            { t: "Social Media Disaster", s: "Company post viral for wrong reasons. Hashtag trending negatively.", m: "TASKS: Respond publicly, control damage, protect brand image.", w: "THE CEO'S ACCOUNT WAS JUST HIJACKED!" },
+            { t: "Remote Team Conflict", s: "Two important members fighting in chat. Work stopped. Deadline today.", m: "TASKS: Solve conflict, keep team motivated, finish on time.", w: "YOUR INTERNET HAS DISCONNECTED!" },
+            { t: "Product Launch Failure", s: "New product failing badly. Complaints online. Sales low.", m: "TASKS: Explain to boss NOW.", w: "A MAJOR NEWS CHANNEL IS CALLING YOU!" }
+        ];
+
+        function fadeAudio(audio, duration) {
+            const step = audio.volume / (duration / 50);
+            const fadeInterval = setInterval(() => {
+                if (audio.volume > step) audio.volume -= step;
+                else { audio.volume = 0; clearInterval(fadeInterval); }
+            }, 50);
+        }
+
+        async function startTheShow() {
+            document.getElementById('start-btn').style.display = 'none';
+            const bot = document.getElementById('bot');
+            const eyes = document.getElementById('eyes');
+            const walkSnd = document.getElementById('snd-jump');
+            walkSnd.volume = 1;
+            walkSnd.play().catch(e => {});
+
+            for (let i = 0; i < 15; i++) {
+                bot.style.left = (-150 + (i * 45)) + "px"; 
+                bot.classList.add('hop-anim');
+                await new Promise(r => setTimeout(r, 670));
+                bot.classList.remove('hop-anim');
+            }
+
+            bot.style.left = "48%";
+            document.getElementById('reboot-btn').style.display = 'block';
+            
+            for (let i = 0; i < 2; i++) {
+                eyes.innerText = "--"; await new Promise(r => setTimeout(r, 400));
+                eyes.innerText = "oo"; await new Promise(r => setTimeout(r, 400));
+                if (i === 0) fadeAudio(walkSnd, 3000);
+            }
+
+            for (let i = 0; i < 3; i++) {
+                bot.classList.add('hop-anim');
+                await new Promise(r => setTimeout(r, 670));
+                bot.classList.remove('hop-anim');
+            }
+
+            bot.classList.add('smash-anim');
+            setTimeout(() => {
+                walkSnd.pause();
+                walkSnd.currentTime = 0;
+                document.getElementById('snd-click').play();
+                document.getElementById('reboot-btn').classList.add('pressed');
+                setTimeout(triggerReveal, 1000); 
+            }, 500);
+        }
+
+        function triggerReveal() {
+            const choice = scenarios[Math.floor(Math.random() * scenarios.length)];
+            document.getElementById('title').innerText = choice.t;
+            document.getElementById('situation').innerText = choice.s;
+            document.getElementById('tasks').innerText = choice.m;
+            document.getElementById('twist-text').innerText = choice.w;
+
+            document.getElementById('reboot-btn').style.display = 'none';
+            const wrapper = document.getElementById('card-wrapper');
+            wrapper.style.display = "block";
+            setTimeout(() => wrapper.style.opacity = "1", 50);
+            
+            document.getElementById('snd-drumroll').play();
+            document.getElementById('card').classList.add('spinning');
+
+            setTimeout(() => {
+                confetti({ particleCount: 200, spread: 80, origin: { y: 0.6 } });
+                document.getElementById('eyes').innerText = "^^";
+
+                setTimeout(() => {
+                    document.getElementById('snd-warn').play();
+                    document.getElementById('warning-overlay').style.display = 'flex';
+                    document.getElementById('eyes').innerText = "!!";
+                }, 5000);
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
